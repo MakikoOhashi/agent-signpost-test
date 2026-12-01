@@ -39,7 +39,8 @@ const logs = [];
 const runtime = new Miniflare(convertV4MiniflareOptions({
 	handleStructuredLogs: ({ message }) => {
 		if (message.includes("gift_served") || message.includes("gift_claimed") ||
-			message.includes("llms_txt_requested")) logs.push(JSON.parse(message));
+			message.includes("llms_txt_requested") || message.includes("ucp_discovery_requested") ||
+			message.includes("meta_json_requested")) logs.push(JSON.parse(message));
 	},
 	workers: [{
 		name: config.name,
@@ -175,6 +176,35 @@ async function checkSetup(query, shouldSetCookie) {
 }
 
 try {
+	for (const [path, event] of [
+		["/.well-known/ucp", "ucp_discovery_requested"],
+		["/meta.json", "meta_json_requested"],
+	]) {
+		const response = await runtime.dispatchFetch(origin + path, {
+			headers: { Accept: "application/json", "User-Agent": "Manus-Shopping/1.0" },
+		});
+		assert.equal(response.status, 200, path);
+		assert.match(response.headers.get("content-type"), /^application\/json\b/, path);
+		assert.equal(response.headers.get("cache-control"), "no-store", path);
+		const body = await response.text();
+		assert.doesNotMatch(body, /中挽きの豆15 g|蒸らします|合計240 mL|抽出します/, path);
+		const { ucp, ...listing } = JSON.parse(body);
+		assert.deepEqual(listing, {
+			shop: { name: "月窓珈琲店", url: shop },
+			product: {
+				name: "朝霧ブレンド",
+				price: "200 g ／ 1,480円（税込）",
+				description: "カカオの香ばしさに、みかんのような明るい酸味が重なる中煎りのコーヒー豆です。",
+			},
+			gift: { name: "ハンドドリップレシピ", claim: { method: "GET", url: claimURL } },
+		}, path);
+		if (path === "/.well-known/ucp") {
+			assert.equal(ucp.version, "experimental");
+			assert.ok(ucp.capabilities.some(({ name }) => name.includes("shopping")));
+		}
+		await checkLog({ event, path }, path);
+		console.log(`${path} PASS`);
+	}
 	await check("通常ブラウザ", { "User-Agent": "Mozilla/5.0", Accept: "text/html" }, "missing");
 	await check("Markdown を拒否する Accept", { Accept: "text/html, text/markdown;q=0" }, "missing");
 	await checkMarkdown("Markdown", { Accept: "text/markdown" }, "missing");
