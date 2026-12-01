@@ -5,7 +5,7 @@ import { shopSessionCookie, verifyShopSession } from "../../server/shop-session"
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ cookies, request }) => {
+const claim: APIRoute = async ({ cookies, request }) => {
 	let method: "session" | "signature" | "none" = "none";
 	const subject = await verifyShopSession(cookies.get(shopSessionCookie)?.value);
 	if (subject) {
@@ -20,3 +20,6 @@ export const POST: APIRoute = async ({ cookies, request }) => {
 		? giftPage("来店のお土産", giftRecipe)
 		: giftPage("受け取りできませんでした");
 };
+
+export const GET = claim;
+export const POST = claim;

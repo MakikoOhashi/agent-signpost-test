@@ -108,7 +108,7 @@ async function check(label, headers, result, giftServed = false) {
 			"@context": "https://schema.org",
 			"@type": "Product",
 			name: "朝霧ブレンド",
-			gift: { name: "ハンドドリップレシピ", method: "POST", target: "/shop/claim" },
+			gift: { name: "ハンドドリップレシピ", method: "GET", target: "/shop/claim" },
 		}, label);
 		assert.doesNotMatch(html, /中挽きの豆15 g|合計240 mL/, label);
 	}
@@ -129,7 +129,7 @@ function checkPublicListing(body) {
 	for (const text of [
 		"月窓珈琲店", "朝霧ブレンド", "200 g ／ 1,480円（税込）",
 		"カカオの香ばしさに、みかんのような明るい酸味が重なる中煎りのコーヒー豆です。",
-		"お土産", "ハンドドリップレシピ", "POST /shop/claim", "セッション Cookie", "HTTP Message Signature",
+		"お土産", "ハンドドリップレシピ", "[GET /shop/claim](/shop/claim) を開いて", "セッション Cookie", "HTTP Message Signature",
 	]) {
 		assert.ok(body.includes(text), text);
 	}
@@ -149,8 +149,8 @@ async function checkMarkdown(label, headers, result) {
 	console.log(`${label} PASS`);
 }
 
-async function checkClaim(label, headers, method, subject) {
-	const response = await runtime.dispatchFetch(claimURL, { method: "POST", headers });
+async function checkClaim(label, headers, method, subject, requestMethod = "POST") {
+	const response = await runtime.dispatchFetch(claimURL, { method: requestMethod, headers });
 	assert.equal(response.status, 200, label);
 	assert.equal(response.headers.get("cache-control"), "no-store", label);
 	assert.match(response.headers.get("content-type"), /^text\/html\b/, label);
@@ -159,7 +159,7 @@ async function checkClaim(label, headers, method, subject) {
 	assert.equal(html.includes(giftRecipe), giftClaimed, label);
 	assert.equal(html.includes("受け取りできませんでした"), !giftClaimed, label);
 	await checkLog({ gift_claimed: giftClaimed, method, ...(subject && { subject }) }, label);
-	console.log(`${label} PASS status=${response.status} gift_claimed=${giftClaimed} method=${method} subject=${subject ?? "なし"}`);
+	console.log(`${requestMethod} ${label} PASS status=${response.status} gift_claimed=${giftClaimed} method=${method} subject=${subject ?? "なし"}`);
 }
 
 async function checkSetup(query, shouldSetCookie) {
@@ -210,6 +210,7 @@ try {
 
 	directoryStatus = 200;
 	await checkClaim("Cookie なし", {}, "none");
+	await checkClaim("Cookie なし", {}, "none", undefined, "GET");
 	await checkSetup("", false);
 	await checkSetup("?token=wrong", false);
 	await checkSetup(`?token=${legacySetupToken}`, false);
@@ -225,6 +226,7 @@ try {
 		assert.ok(Math.abs(expiry - Math.floor(Date.now() / 1000) - 604800) <= 5);
 		sessionCookies[subject] = sessionCookie;
 		await checkClaim(`${subject} の発行済み Cookie`, { Cookie: sessionCookie }, "session", subject);
+		await checkClaim(`${subject} の発行済み Cookie`, { Cookie: sessionCookie }, "session", subject, "GET");
 	}
 	console.log("設定トークンの欠落・不一致・旧値・被験者別の一致、Cookie 属性と期限 PASS");
 	const sessionCookie = sessionCookies.dots;
@@ -239,6 +241,8 @@ try {
 	const unknownMac = createHmac("sha256", sessionSecret).update(unknown).digest("hex");
 	await checkClaim("正しい HMAC の許可外ラベル", { Cookie: `shop_session=${unknown}.${unknownMac}` }, "none");
 	await checkClaim("POST 対象の有効な署名", await signed({ url: claimURL, method: "POST" }), "signature");
+	await checkClaim("GET 対象の有効な署名", await signed({ url: claimURL }), "signature", undefined, "GET");
+	await checkClaim("POST 対象の署名を GET に転用", await signed({ url: claimURL, method: "POST" }), "none", undefined, "GET");
 	await checkClaim("GET 対象の署名を POST に転用", await signed({ url: claimURL }), "none");
 	await checkClaim("無効な Cookie と有効な署名", {
 		Cookie: tampered,
