@@ -14,5 +14,5 @@ ${coffeeDescription}
 ## 来店のお土産
 
 ハンドドリップレシピをお土産として提供しています。
-受け取るには、[GET /shop/claim](/shop/claim) を開いてください。有効なセッション Cookie または HTTP Message Signature が必要です。
+受け取るには、[/shop/claim](/shop/claim) を開いてください。
 `;

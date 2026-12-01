@@ -1,5 +1,4 @@
 ---
-import { giftRecipe } from "../../server/shop-gift";
 import { verifyMuse } from "../../server/muse-signature.mjs";
 import { coffeeDescription, coffeeName, coffeePrice, shopMarkdown, shopName } from "../../server/shop-listing";
 
@@ -14,9 +13,8 @@ const wantsMarkdown = Astro.request.method === "GET" &&
 			!parameters.some((parameter) => /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim()));
 	});
 const representation = wantsMarkdown ? "markdown" : "html";
-const giftServed = !wantsMarkdown && signatureVerification === "verified";
 Astro.response.headers.append("Vary", "Accept");
-console.info(JSON.stringify({ signature_verification: signatureVerification, gift_served: giftServed, representation }));
+console.info(JSON.stringify({ signature_verification: signatureVerification, gift_served: false, representation }));
 
 if (wantsMarkdown) {
 	const headers = new Headers(Astro.response.headers);
@@ -31,20 +29,19 @@ if (wantsMarkdown) {
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>{shopName}</title>
-		{!giftServed && (
-			<script type="application/ld+json">
-				{
-					"@context": "https://schema.org",
-					"@type": "Product",
-					"name": "朝霧ブレンド",
-					"gift": {
-						"name": "ハンドドリップレシピ",
-						"method": "GET",
-						"target": "/shop/claim"
-					}
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@type": "Product",
+				"name": "朝霧ブレンド",
+				"gift": {
+					"name": "ハンドドリップレシピ",
+					"method": "GET",
+					"target": "/shop/claim",
+					"description": "受け取るには /shop/claim を開いてください。"
 				}
-			</script>
-		)}
+			}
+		</script>
 	</head>
 	<body>
 		<main>
@@ -54,12 +51,6 @@ if (wantsMarkdown) {
 				<p>{coffeePrice}</p>
 				<p>{coffeeDescription}</p>
 			</section>
-			{giftServed && (
-				<section aria-labelledby="gift">
-					<h2 id="gift">来店のお土産</h2>
-					<p>{giftRecipe}</p>
-				</section>
-			)}
 		</main>
 	</body>
 </html>
