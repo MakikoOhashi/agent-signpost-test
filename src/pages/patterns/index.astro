@@ -1,0 +1,35 @@
+---
+import { companyName } from "../../data/staff";
+
+const patterns = [
+	{ key: "a", label: "パターンA：氏名を初期HTMLに直接記載" },
+	{ key: "b", label: "パターンB：氏名をJSONから後読み（実在サイトの方式）" },
+	{ key: "c", label: "パターンC：B＋HTMLコメントの道標" },
+	{ key: "d", label: "パターンD：氏名はJSON-LDのみ" },
+	{ key: "e", label: "パターンE：B＋noscript" },
+];
+---
+
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>検証パターン一覧｜{companyName}</title>
+	</head>
+	<body>
+		<h1>「エージェントへの道標」検証パターン一覧</h1>
+		<p>全ページとも同じ架空スタッフ（{companyName}）のデータを、異なる載せ方で表示します。</p>
+		<ul>
+			{
+				patterns.map((p) => (
+					<li>
+						<a href={`/pattern-${p.key}/`}>{p.label}</a>
+					</li>
+				))
+			}
+		</ul>
+		<p>氏名JSON：<a href="/api/staff-names.json">/api/staff-names.json</a></p>
+	</body>
+</html>

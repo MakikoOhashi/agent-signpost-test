@@ -1,0 +1,43 @@
+---
+import { companyName, staff } from "../../data/staff";
+
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	name: companyName,
+	employee: staff.map((s) => ({
+		"@type": "Person",
+		name: s.name,
+		jobTitle: s.role,
+	})),
+};
+---
+
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<style>ul{display:flex;gap:24px;list-style:none;padding:0;flex-wrap:wrap}li{text-align:center}</style>
+		<title>会社概要｜{companyName}</title>
+		<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	</head>
+	<body>
+		<h1>会社概要</h1>
+		<p>{companyName}のスタッフを紹介します。（パターンD：氏名はJSON-LDのみ）</p>
+		<section id="staff">
+			<h2>スタッフ紹介</h2>
+			<ul>
+				{
+					staff.map((s) => (
+						<li>
+							<img src={s.photo} alt={s.role} width="120" height="120" />
+							<p class="role">{s.role}</p>
+						</li>
+					))
+				}
+			</ul>
+		</section>
+	</body>
+</html>
