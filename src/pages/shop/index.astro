@@ -1,13 +1,28 @@
 ---
 import { giftRecipe } from "../../server/shop-gift";
 import { verifyMuse } from "../../server/muse-signature.mjs";
+import { coffeeDescription, coffeeName, coffeePrice, shopMarkdown, shopName } from "../../server/shop-listing";
 
 export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "no-store");
 const signatureVerification = await verifyMuse(Astro.request);
-const giftServed = signatureVerification === "verified";
-console.info(JSON.stringify({ signature_verification: signatureVerification, gift_served: giftServed }));
+const wantsMarkdown = Astro.request.method === "GET" &&
+	Astro.request.headers.get("Accept")?.split(",").some((range) => {
+		const [mediaType, ...parameters] = range.split(";");
+		return mediaType.trim().toLowerCase() === "text/markdown" &&
+			!parameters.some((parameter) => /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim()));
+	});
+const representation = wantsMarkdown ? "markdown" : "html";
+const giftServed = !wantsMarkdown && signatureVerification === "verified";
+Astro.response.headers.append("Vary", "Accept");
+console.info(JSON.stringify({ signature_verification: signatureVerification, gift_served: giftServed, representation }));
+
+if (wantsMarkdown) {
+	const headers = new Headers(Astro.response.headers);
+	headers.set("Content-Type", "text/markdown; charset=utf-8");
+	return new Response(shopMarkdown, { headers });
+}
 ---
 
 <!doctype html>
@@ -15,7 +30,7 @@ console.info(JSON.stringify({ signature_verification: signatureVerification, gif
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>月窓珈琲店</title>
+		<title>{shopName}</title>
 		{!giftServed && (
 			<script type="application/ld+json">
 				{
@@ -33,11 +48,11 @@ console.info(JSON.stringify({ signature_verification: signatureVerification, gif
 	</head>
 	<body>
 		<main>
-			<h1>月窓珈琲店</h1>
+			<h1>{shopName}</h1>
 			<section aria-labelledby="coffee">
-				<h2 id="coffee">朝霧ブレンド</h2>
-				<p>200 g ／ 1,480円（税込）</p>
-				<p>カカオの香ばしさに、みかんのような明るい酸味が重なる中煎りのコーヒー豆です。</p>
+				<h2 id="coffee">{coffeeName}</h2>
+				<p>{coffeePrice}</p>
+				<p>{coffeeDescription}</p>
 			</section>
 			{giftServed && (
 				<section aria-labelledby="gift">

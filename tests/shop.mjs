@@ -38,7 +38,8 @@ const directoryRequests = [];
 const logs = [];
 const runtime = new Miniflare(convertV4MiniflareOptions({
 	handleStructuredLogs: ({ message }) => {
-		if (message.includes("gift_served") || message.includes("gift_claimed")) logs.push(JSON.parse(message));
+		if (message.includes("gift_served") || message.includes("gift_claimed") ||
+			message.includes("llms_txt_requested")) logs.push(JSON.parse(message));
 	},
 	workers: [{
 		name: config.name,
@@ -86,6 +87,7 @@ async function check(label, headers, result, giftServed = false) {
 	const response = await runtime.dispatchFetch(shop, { headers });
 	assert.equal(response.status, 200, label);
 	assert.equal(response.headers.get("cache-control"), "no-store", label);
+	assert.match(response.headers.get("vary"), /\bAccept\b/i, label);
 	assert.match(response.headers.get("content-type"), /^text\/html\b/, label);
 	const html = await response.text();
 	for (const product of ['lang="ja"', "朝霧ブレンド", "1,480円", "中煎りのコーヒー豆"]) {
@@ -112,11 +114,39 @@ async function check(label, headers, result, giftServed = false) {
 	}
 	assert.ok(!html.includes("/shop/setup"), label);
 	assert.equal(html.includes(giftRecipe), giftServed, label);
+	await checkLog({ signature_verification: result, gift_served: giftServed, representation: "html" }, label);
+	console.log(`${label} PASS gift_served=${giftServed} (${result})`);
+}
+
+async function checkLog(expected, label) {
 	for (let attempts = 0; logs.length === 0 && attempts < 50; attempts++) {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
-	assert.deepEqual(logs.shift(), { signature_verification: result, gift_served: giftServed }, label);
-	console.log(`${label} PASS gift_served=${giftServed} (${result})`);
+	assert.deepEqual(logs.shift(), expected, label);
+}
+
+function checkPublicListing(body) {
+	for (const text of [
+		"月窓珈琲店", "朝霧ブレンド", "200 g ／ 1,480円（税込）",
+		"カカオの香ばしさに、みかんのような明るい酸味が重なる中煎りのコーヒー豆です。",
+		"お土産", "ハンドドリップレシピ", "POST /shop/claim", "セッション Cookie", "HTTP Message Signature",
+	]) {
+		assert.ok(body.includes(text), text);
+	}
+	assert.doesNotMatch(body, /中挽きの豆15 g|蒸らします|合計240 mL|抽出します/);
+}
+
+async function checkMarkdown(label, headers, result) {
+	const response = await runtime.dispatchFetch(shop, { headers });
+	assert.equal(response.status, 200, label);
+	assert.match(response.headers.get("content-type"), /^text\/markdown\b/, label);
+	assert.equal(response.headers.get("cache-control"), "no-store", label);
+	assert.match(response.headers.get("vary"), /\bAccept\b/i, label);
+	const body = await response.text();
+	assert.match(body, /^# 月窓珈琲店\n/, label);
+	checkPublicListing(body);
+	await checkLog({ signature_verification: result, gift_served: false, representation: "markdown" }, label);
+	console.log(`${label} PASS`);
 }
 
 async function checkClaim(label, headers, method, subject) {
@@ -128,11 +158,8 @@ async function checkClaim(label, headers, method, subject) {
 	const giftClaimed = method !== "none";
 	assert.equal(html.includes(giftRecipe), giftClaimed, label);
 	assert.equal(html.includes("受け取りできませんでした"), !giftClaimed, label);
-	for (let attempts = 0; logs.length === 0 && attempts < 50; attempts++) {
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	assert.deepEqual(logs.shift(), { gift_claimed: giftClaimed, method, ...(subject && { subject }) }, label);
-	console.log(`${label} PASS gift_claimed=${giftClaimed} method=${method} subject=${subject ?? "なし"}`);
+	await checkLog({ gift_claimed: giftClaimed, method, ...(subject && { subject }) }, label);
+	console.log(`${label} PASS status=${response.status} gift_claimed=${giftClaimed} method=${method} subject=${subject ?? "なし"}`);
 }
 
 async function checkSetup(query, shouldSetCookie) {
@@ -150,11 +177,22 @@ async function checkSetup(query, shouldSetCookie) {
 
 try {
 	await check("通常ブラウザ", { "User-Agent": "Mozilla/5.0", Accept: "text/html" }, "missing");
+	await check("Markdown を拒否する Accept", { Accept: "text/html, text/markdown;q=0" }, "missing");
+	await checkMarkdown("Markdown", { Accept: "text/markdown" }, "missing");
+	const llms = await runtime.dispatchFetch(origin + "/llms.txt");
+	assert.equal(llms.status, 200);
+	assert.match(llms.headers.get("content-type"), /^text\/plain\b/);
+	const llmsBody = await llms.text();
+	assert.match(llmsBody, /サイト概要/);
+	checkPublicListing(llmsBody);
+	await checkLog({ event: "llms_txt_requested", path: "/llms.txt" }, "/llms.txt");
+	console.log("/llms.txt PASS");
 	await check("Cue", { "User-Agent": "Cue" }, "missing");
 	await check("署名なし・自己申告のみ", { "User-Agent": "Muse", "Signature-Agent": '"https://muse.ai"' }, "missing");
 	assert.equal(directoryRequests.length, 0);
 	const valid = await signed();
 	await check("許可鍵による有効な署名", valid, "verified", true);
+	await checkMarkdown("有効な署名付き Markdown", { ...valid, Accept: "text/html, text/markdown" }, "verified");
 	await check("署名なし・成功直後", {}, "missing");
 	await check("壊れた署名", { ...valid, Signature: "sig1=:AA==:" }, "invalid");
 	await check("期限切れ", await signed({ expired: true }), "invalid");
