@@ -22,4 +22,7 @@
 	"triggers": {
 		"crons": ["* * * * *"],
 	},
+	"routes": [
+		{ "pattern": "signpost.kimadev.com", "custom_domain": true },
+	],
 }
